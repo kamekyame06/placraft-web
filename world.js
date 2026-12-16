@@ -232,7 +232,7 @@ function findBuiltIn(w, db, ex) {
 export function groundAt(w, db, p, ex = null, below = Infinity) {
   let y = 0;
   for (const [pl, d] of each(w, db, ex)) {
-    if (!(d.kind === 'prop' || (d.kind === 'track' && d.sockets.length))) continue;
+    if (!(d.kind === 'prop' || (d.kind === 'track' && d.sockets.length)) || d.id === 'text_plain') continue;   // 床に貼った文字の上に置いても、浮かない
     const l = rot(-pl.yaw, { x: p.x - pl.x, y: 0, z: p.z - pl.z });
     if (l.x < d.min.x || l.x > d.max.x || l.z < d.min.z || l.z > d.max.z) continue;
     const top = F(pl.y + d.max.y);

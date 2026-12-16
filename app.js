@@ -191,23 +191,62 @@ function drawUnder(g, v, cx, cy, p, d, alpha) {
   }
 }
 
-/** 旗・文字。立っている文字は真上から読めないので、名札として画面に平らに出す。 */
+/** 横書きの行に分ける（改行と、文字がいちばん大きくなる折り返し。PC 版の FlagLook.Rows と同じ）。size = 全角 1 文字の大きさ（m）。 */
+const wide = l => { let n = 0; for (const c of l) n += c.charCodeAt(0) < 0x2e80 ? 1 : 2; return n; };
+function rowsOf(text, w, h) {
+  const lines = text.split('\n'), longest = Math.max(1, ...lines.map(wide)), word = c => /[a-z0-9]/i.test(c);
+  let best = longest, size = 0;
+  for (let per = 1; per <= longest; per++) {
+    const s = Math.min(2 * w / per, h / lines.reduce((n, l) => n + Math.max(1, Math.ceil(wide(l) / per)), 0));
+    if (s > size + 1e-6) { size = s; best = per; }
+  }
+  const rows = [];
+  for (const l of lines) {
+    let row = '', used = 0;
+    for (const c of l) {
+      const cw = wide(c);
+      if (used + cw > best && row) {
+        let cut = row.length;
+        if (word(c)) { let k = row.length; while (k > 0 && word(row[k - 1])) k--; if (k > 0) cut = k; }
+        rows.push(row.slice(0, cut).trimEnd()); row = row.slice(cut); used = wide(row);
+      }
+      if (!row && c === ' ') continue;
+      row += c; used += cw;
+    }
+    rows.push(row);
+  }
+  return { rows, size };
+}
+const FONT = 'system-ui,"Hiragino Sans","Noto Sans JP",sans-serif';
+/** 床に貼った文字（部品の向きに寝かせる。PC 版の FlagLook.LabelText と同じ大きさ・場所）。 */
+function drawFloorText(g, v, p) {
+  const k = partScale(p) * v.s, w = 0.194, h = 0.06, { rows, size } = rowsOf(p.text || '（文字）', w, h), s = size * (p.size === 1 ? 0.6 : 1) * k;
+  if (s < 2) return;
+  if (p.bg && p.text) {
+    const bw = Math.min(0.2 * k, (Math.max(1, ...rows.map(wide)) * .5 + .5) * s), bh = Math.min(0.066 * k, (rows.length + .25) * s);
+    g.fillStyle = p.bg; g.fillRect(-bw / 2, -bh / 2, bw, bh);
+  }
+  g.font = `400 ${s * .86}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = p.text ? p.color || '#1a1a1f' : '#0007';
+  rows.forEach((l, i) => g.fillText(l, 0, (i - (rows.length - 1) / 2) * s));
+}
+/** 旗・文字。旗の文字は真上から読めないので、名札として画面に平らに出す。 */
 const labels = new Map();   // 名札の範囲（m、床の向き）。名札を狙っても選べるように
 function drawText(g, v, p, d) {
-  const flag = d.id === 'flag_nobori', k = partScale(p) * v.s;
+  if (d.id !== 'flag_nobori') return drawFloorText(g, v, p);
+  const k = partScale(p) * v.s;
   g.fillStyle = '#3f444c';
-  if (flag) { g.beginPath(); g.arc(0, 0, 0.02 * k, 0, 7); g.fill(); } else g.fillRect(-0.1 * k, -0.0064 * k, 0.2 * k, 0.0128 * k);
+  g.beginPath(); g.arc(0, 0, 0.02 * k, 0, 7); g.fill();
   g.rotate(-p.yaw * Math.PI / 180);
-  const lines = (p.text || (flag ? '旗' : '文字')).split('\n'), px = (p.size === 1 ? 0.028 : 0.045) * k;
+  const lines = (p.text || '旗').split('\n'), px = (p.size === 1 ? 0.028 : 0.045) * k;
   if (px < 3) return;
-  g.font = `600 ${px}px system-ui,"Hiragino Sans","Noto Sans JP",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `600 ${px}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
   const w = Math.max(...lines.map(l => g.measureText(l).width)) + px * .6, h = lines.length * px * 1.2 + px * .3, y0 = -h - 0.024 * k;
   if (p.id) labels.set(p.id, { w: w / v.s, h: h / v.s, y: y0 / v.s });
-  const back = flag ? p.color || '#faf5e6' : p.bg, n = parseInt((back || '#ffffff').slice(1), 16);
+  const back = p.color || '#faf5e6', n = parseInt(back.slice(1), 16);
   const dark = (n >> 16) * .299 + (n >> 8 & 255) * .587 + (n & 255) * .114 < 128;
-  const ink = flag ? p.ink || (dark ? '#fff' : '#14141a') : p.color || '#1a1a1f';
-  if (back) { g.fillStyle = back; g.fillRect(-w / 2, y0, w, h); if (flag) { g.strokeStyle = '#0006'; g.lineWidth = 1; g.strokeRect(-w / 2, y0, w, h); } }
-  g.fillStyle = p.text ? ink : '#0007';
+  g.fillStyle = back; g.fillRect(-w / 2, y0, w, h); g.strokeStyle = '#0006'; g.lineWidth = 1; g.strokeRect(-w / 2, y0, w, h);
+  g.fillStyle = p.text ? p.ink || (dark ? '#fff' : '#14141a') : '#0007';
   lines.forEach((l, i) => g.fillText(l, 0, y0 + px * .15 + (i + .5) * px * 1.2));
 }
 
@@ -264,23 +303,29 @@ function order() {
   sorted = [...world.items.values()].map(p => {
     const d = parts.get(p.part), b = box(d, p.flip);
     const r = Math.hypot(Math.max(Math.abs(b[0]), Math.abs(b[2])), Math.max(Math.abs(b[1]), Math.abs(b[3]))) * partScale(p);
-    return { p, d, top: topOf(p, d) + (hasText(p.part) ? 10 : 0), r: hasText(p.part) ? r + 1 : r };
+    const flag = p.part === 'flag_nobori';   // 旗の名札はいちばん上。床の文字は床の高さ
+    // 上から見た範囲 [x0, z0, x1, z1]（ふち・右下へずれる影の分を足す）
+    const k = partScale(p), q = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([x, z]) => toWorld(p, { x: x * k, y: 0, z: z * k }));
+    const e = flag ? 1 : 0.015, sh = hasText(p.part) || isDesk(d) ? 0 : clamp(topOf(p, d), 0, 0.5) * 0.45;
+    const at = [Math.min(...q.map(o => o.x)) - e, Math.min(...q.map(o => o.z)) - e - sh, Math.max(...q.map(o => o.x)) + e + sh, Math.max(...q.map(o => o.z)) + e];
+    return { p, d, at, top: topOf(p, d) + (flag ? 10 : 0), r: flag ? r + 1 : r };
   }).sort((a, b) => a.top - b.top);
   return sorted;
 }
 
-// 床と部品は、画面よりひと回り大きい 1 枚の絵に描いておく。動かす間は貼り直すだけなので、部品が何千個でも軽い
-const layer = canvas(1, 1), lg = layer.getContext('2d', { alpha: false });
-let lv = null, layerDirty = true, timer = 0, frame = 0, cssW = 0, cssH = 0;
-function drawLayer() {
-  const t = performance.now(), m = 1.4;
-  cssW = Math.ceil(W * m); cssH = Math.ceil(H * m);
-  const r = Math.min(dpr, Math.sqrt(12e6 / (cssW * cssH)));   // iPhone のキャンバスの上限（約 1600 万画素）より小さく
-  const w = Math.round(cssW * r), h = Math.round(cssH * r);
-  if (layer.width !== w || layer.height !== h) { layer.width = w; layer.height = h; }
-  lv = { ...view };
-  lg.setTransform(w / cssW, 0, 0, h / cssH, 0, 0);
+// 床と部品は、画面よりひと回り大きい 1 枚の絵に描いておく。動かす間は貼り直すだけなので、部品が何千個でも軽い。
+// 端に近づいたら、絵をずらして新しく見える帯だけを描き足す
+const newLayer = () => canvas(1, 1).getContext('2d', { alpha: false });
+const MARGIN = 1.4;
+let lg = newLayer(), spare = newLayer();
+let lv = null, layerDirty = true, timer = 0, frame = 0, cssW = 0, cssH = 0, lastFull = 0, cost = 0;
+/** 絵のうち、左上 (x, y)・幅 w・高さ h（CSS px）の所だけを描く。 */
+function paint(x, y, w, h) {
+  const r = lg.canvas.width / cssW;
+  lg.setTransform(r, 0, 0, lg.canvas.height / cssH, 0, 0);
+  lg.save(); lg.beginPath(); lg.rect(x, y, w, h); lg.clip();
   drawFloor(lg, lv, cssW, cssH);
+  const mx = lv.x + (x + w / 2 - cssW / 2) / lv.s, mz = lv.z - (y + h / 2 - cssH / 2) / lv.s, hw = w / 2 / lv.s, hh = h / 2 / lv.s;
   // 同じ高さのものはまとめて、下じき（影と太いふち）を先に描く。つながった線路の継ぎ目に、ふちが乗らない
   let group = [], from = 0;
   const flush = () => {
@@ -288,16 +333,44 @@ function drawLayer() {
     for (const o of group) drawPart(lg, lv, cssW / 2, cssH / 2, r, o.p, o.d, o.alpha);
     group = [];
   };
-  for (const { p: have, d, r: rad, top } of order()) {
+  for (const { p: have, d, at, top } of order()) {
     const p = st.preview?.id === have.id ? st.preview : have;   // 文字の窓で選んでいる途中の見た目
-    if (Math.abs(p.x - lv.x) > cssW / 2 / lv.s + rad || Math.abs(p.z - lv.z) > cssH / 2 / lv.s + rad || st.hold?.moving === p.id) continue;
+    if (p === have && (at[0] > mx + hw || at[2] < mx - hw || at[1] > mz + hh || at[3] < mz - hh) || st.hold?.moving === p.id) continue;
     if (group.length && top - from > 0.03) flush();
     if (!group.length) from = top;
     group.push({ p, d, alpha: onLevel(p, d) ? 1 : 0.15 });
   }
   flush();
-  layerDirty = false;
+  lg.restore();
+}
+function drawLayer() {
+  const t = performance.now();
+  cssW = Math.ceil(W * MARGIN); cssH = Math.ceil(H * MARGIN);
+  const r = Math.min(dpr, Math.sqrt(12e6 / (cssW * cssH)));   // iPhone のキャンバスの上限（約 1600 万画素）より小さく
+  const w = Math.round(cssW * r), h = Math.round(cssH * r);
+  for (const { canvas: c } of [lg, spare]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  lv = { ...view };
+  paint(0, 0, cssW, cssH);
+  layerDirty = false; lastFull = t;
   stats.layerMs = performance.now() - t;
+  requestAnimationFrame(() => { cost = performance.now() - t; });   // 次の画面が出るまで = 絵を出す側の時間も入る
+}
+/** 絵の端までこれより近づいたら、ずらす（CSS px）。 */
+const near = () => Math.min(W, H) * (MARGIN - 1) / 8;
+/** 絵を今見ている所までずらし、新しく見える帯だけ描く。遠ければ全部描き直す。 */
+function slideLayer(restX, restY) {
+  const t = performance.now(), c = lg.canvas, rx = c.width / cssW, ry = c.height / cssH;
+  // 端に近い向きだけずらす（斜めに動かしても、描き足す帯は 1 本で済むことが多い）。画素ちょうどでずらすので、ぼけない
+  const dx = restX < near() ? Math.round((view.x - lv.x) * lv.s * rx) : 0, dy = restY < near() ? Math.round((lv.z - view.z) * lv.s * ry) : 0;
+  if (Math.abs(dx) > c.width * .6 || Math.abs(dy) > c.height * .6) return drawLayer();
+  spare.setTransform(1, 0, 0, 1, 0, 0);
+  spare.drawImage(c, -dx, -dy);
+  [lg, spare] = [spare, lg];
+  lv = { ...lv, x: lv.x + dx / rx / lv.s, z: lv.z - dy / ry / lv.s };
+  const aw = Math.abs(dx) / rx, ah = Math.abs(dy) / ry;
+  if (dx) paint(dx > 0 ? cssW - aw : 0, 0, aw, cssH);
+  if (dy) paint(0, dy > 0 ? cssH - ah : 0, cssW, ah);
+  stats.slideMs = performance.now() - t;
 }
 function dirty(all) { if (all === true) layerDirty = true; if (!frame) frame = requestAnimationFrame(draw); }
 
@@ -315,12 +388,19 @@ function draw() {
   frame = 0;
   keepInside();
   const t = performance.now();
-  const off = lv && (Math.abs(view.x - lv.x) * view.s > (cssW * view.s / lv.s - W) / 2 + 1 || Math.abs(view.z - lv.z) * view.s > (cssH * view.s / lv.s - H) / 2 + 1);
-  if (layerDirty || !lv || off) drawLayer();
-  else if (view.s !== lv.s) { clearTimeout(timer); timer = setTimeout(dirty, 90, true); }   // 拡大・縮小は、手が止まってから描き直す
+  // 絵の端まで、あと何 px あるか
+  const restX = lv ? (cssW * view.s / lv.s - W) / 2 - Math.abs(view.x - lv.x) * view.s : 0, restY = lv ? (cssH * view.s / lv.s - H) / 2 - Math.abs(view.z - lv.z) * view.s : 0, rest = Math.min(restX, restY);
+  if (layerDirty || !lv) drawLayer();
+  else if (view.s !== lv.s) {
+    // 拡大・縮小の間も、機械の速さに合わせて時々描き直す（手が止まるまでぼけたまま、にしない）
+    const wait = clamp(cost * 2.5, 60, 250) - (t - lastFull);
+    if (rest < -1 || wait <= 0) drawLayer();
+    else { clearTimeout(timer); timer = setTimeout(dirty, wait); }
+  }
+  else if (rest < near()) slideLayer(restX, restY);
   const k = view.s / lv.s;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.drawImage(layer, W / 2 + (lv.x - view.x) * view.s - cssW * k / 2, H / 2 - (lv.z - view.z) * view.s - cssH * k / 2, cssW * k, cssH * k);
+  ctx.drawImage(lg.canvas, W / 2 + (lv.x - view.x) * view.s - cssW * k / 2, H / 2 - (lv.z - view.z) * view.s - cssH * k / 2, cssW * k, cssH * k);
   drawTrains();
   for (const id of st.sel) outline(world.items.get(id), '#ffd24a');
   const at = st.hold && aim();
@@ -437,7 +517,7 @@ const alphaOf = new Map();
 /** 部品の絵の、透けていない所に当たったか（tol = 指の太さ m）。 */
 function hit(p, d, at, tol) {
   const l = rot(-p.yaw, { x: at.x - p.x, y: 0, z: at.z - p.z }), b = box(d, p.flip), k = partScale(p);
-  if (hasText(p.part)) {
+  if (p.part === 'flag_nobori') {
     tol = Math.max(tol, 0.02);
     const n = labels.get(p.id), y = p.z - at.z;
     if (n && Math.abs(at.x - p.x) <= n.w / 2 && y >= n.y && y <= n.y + n.h) return true;
