@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1c2129">
+<title>プラクラフト Web版（試作）</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="cross" aria-hidden="true"></div>
+<header id="top">
+  <div id="info"><b>プラクラフト</b> <span id="count">読み込み中…</span></div>
+  <nav>
+    <button id="bUndo">戻す</button><button id="bRedo">やり直し</button><button id="bFit">全体</button>
+    <button id="bLevel">高さ: 全部</button><button id="bMenu">メニュー</button>
+  </nav>
+</header>
+<div id="say" role="status"></div>
+<div id="side">
+  <button id="bCancel" class="wide">やめる</button><button id="bFlip" aria-label="裏返す">⇄</button>
+  <button id="bRotL" aria-label="左に回す">↺</button><button id="bRotR" aria-label="右に回す">↻</button>
+</div>
+<div id="selbar">
+  <button data-a="grab">つかむ</button><button data-a="rotL" aria-label="左に回す">↺</button><button data-a="rotR" aria-label="右に回す">↻</button><button data-a="flip">裏返す</button>
+  <button data-a="up">▲ 上げる</button><button data-a="down">▼ 下げる</button><button data-a="color">色</button><button data-a="text">文字</button>
+  <button data-a="copy">複製</button><button data-a="del" class="danger">消す</button><button data-a="none">選択をやめる</button>
+</div>
+<section id="palette">
+  <div id="phead"><button id="bPal">部品 ▲</button><div id="tabs"></div></div>
+  <div id="grid"></div>
+</section>
+<div id="join"><div class="card">
+  <h1>プラクラフト Web版</h1>
+  <form id="jForm"><div id="jAt" hidden><label for="jHost">サーバーのアドレス</label>
+    <input id="jHost" type="text" inputmode="url" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="xxxx.trycloudflare.com"></div>
+    <label for="jCode">参加コード</label>
+    <input id="jCode" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="14" enterkeyhint="go">
+    <button id="jGo">参加する</button></form>
+  <p id="jWhy" role="status"></p>
+</div></div>
+<dialog id="dMenu">
+  <h2>メニュー</h2>
+  <label class="row"><input type="checkbox" id="mDesk" checked> 机ロック（机を選べないようにする）</label>
+  <button id="mLeave">床から抜ける</button>
+  <p class="note" id="mNote">いまは試作です。床はこのブラウザの中だけに残ります。</p>
+  <button data-close>とじる</button>
+</dialog>
+<dialog id="dText"><h2>文字を書く</h2><textarea id="tText" maxlength="60" rows="2" aria-label="文字"></textarea><h3>文字の色</h3><div id="tInk" class="sw"></div><h3>背景の色</h3><div id="tBg" class="sw"></div><h3>大きさ</h3><div id="tSize"></div><button id="tOk">書く</button><button data-close>やめる</button></dialog>
+<dialog id="dColor"><h2>色</h2><div id="colors"></div><button data-close>とじる</button></dialog>
+<script>window.PACKED = ["pack_parts.json", "pack_thumbs.json"]; window.AWAY = true;</script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
