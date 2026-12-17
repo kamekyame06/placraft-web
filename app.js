@@ -601,6 +601,7 @@ function askText() {
   if (!p || !hasText(p.part)) return;
   endText();
   st.preview = { ...p };
+  if (p.part === 'text_plain' && !p.text && !p.bg) st.preview.bg = '#F2F2F0';   // 床の文字をこれから書くときは背景を白に（PC 版と同じ）
   $('tText').value = p.text;
   paintText();
   $('dText').showModal();
